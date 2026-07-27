@@ -735,6 +735,84 @@ const vocabState = {
   }
 };
 
+// ===================== AIに質問する =====================
+// 問題の内容から質問文を組み立て、コピーしてAIサービスを開く
+const AI_SERVICES = [
+  { id: "chatgpt", label: "ChatGPT", url: "https://chatgpt.com/" },
+  { id: "claude", label: "Claude", url: "https://claude.ai/new" },
+  { id: "gemini", label: "Gemini", url: "https://gemini.google.com/app" }
+];
+
+function buildAIPrompt(q, pickedIdx, passage) {
+  const letters = ["A", "B", "C", "D"];
+  let p = "TOEICの問題でわからないところがあります。日本語で詳しく解説してください。\n\n";
+  if (passage) p += "【本文】\n" + passage + "\n\n";
+  p += "【問題】\n" + (q.sentence || q.q) + "\n\n【選択肢】\n";
+  q.choices.forEach((c, i) => { p += `(${letters[i]}) ${c}\n`; });
+  p += `\n【正解】(${letters[q.answer]}) ${q.choices[q.answer]}\n`;
+  if (pickedIdx !== null && pickedIdx !== undefined && pickedIdx !== q.answer) {
+    p += `【私が選んだ答え】(${letters[pickedIdx]}) ${q.choices[pickedIdx]}\n`;
+  }
+  p += "\n知りたいこと:\n";
+  p += "1. なぜこの正解になるのか、文中のどこが手がかりかを含めて説明してください。\n";
+  if (pickedIdx !== null && pickedIdx !== undefined && pickedIdx !== q.answer) {
+    p += "2. 私が選んだ答えがなぜ間違いなのか教えてください。\n";
+  } else {
+    p += "2. 他の選択肢がなぜ間違いなのか教えてください。\n";
+  }
+  p += "3. 本番で同じような問題に出会ったときの見分け方のコツを教えてください。";
+  return p;
+}
+
+// 解説の下に表示するAI質問UIのHTML
+function aiAskHtml(idSuffix) {
+  return `
+    <div class="ai-ask" id="ai-ask-${idSuffix}">
+      <button type="button" class="ai-ask-toggle" data-suffix="${idSuffix}">🤖 AIに詳しく聞く</button>
+      <div class="ai-ask-panel" id="ai-ask-panel-${idSuffix}" hidden>
+        <p class="ai-ask-note">質問文をコピーしてからAIを開いて、貼り付け(Ctrl+V)で送信してね。</p>
+        <div class="ai-ask-buttons">
+          <button type="button" class="btn secondary ai-copy" data-suffix="${idSuffix}">質問文をコピー</button>
+          ${AI_SERVICES.map(s => `<a class="btn secondary ai-open" href="${s.url}" target="_blank" rel="noopener">${s.label}を開く</a>`).join("")}
+        </div>
+        <textarea class="ai-ask-text" id="ai-ask-text-${idSuffix}" readonly rows="6"></textarea>
+      </div>
+    </div>`;
+}
+
+// AI質問UIのイベントを配線する
+function wireAIAsk(rootEl, idSuffix, getPrompt) {
+  const toggle = rootEl.querySelector(`.ai-ask-toggle[data-suffix="${idSuffix}"]`);
+  if (!toggle) return;
+  const panel = rootEl.querySelector(`#ai-ask-panel-${idSuffix}`);
+  const textarea = rootEl.querySelector(`#ai-ask-text-${idSuffix}`);
+  toggle.addEventListener("click", () => {
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    if (opening) {
+      textarea.value = getPrompt();
+      toggle.textContent = "🤖 閉じる";
+    } else {
+      toggle.textContent = "🤖 AIに詳しく聞く";
+    }
+  });
+  const copyBtn = rootEl.querySelector(`.ai-copy[data-suffix="${idSuffix}"]`);
+  copyBtn.addEventListener("click", async () => {
+    const text = textarea.value || getPrompt();
+    textarea.value = text;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch (e) {
+      textarea.select();
+      try { copied = document.execCommand("copy"); } catch (e2) { copied = false; }
+    }
+    copyBtn.textContent = copied ? "コピーしたよ!" : "下の文をコピーしてね";
+    setTimeout(() => { copyBtn.textContent = "質問文をコピー"; }, 2200);
+  });
+}
+
 // ===================== 汎用クイズエンジン (文法/リーディング/リスニング共通) =====================
 function createQuizRunner(containerId, options) {
   // options: { questions, onFinish(correct,total), passageHtml (optional, per-question or fixed) }
@@ -773,6 +851,7 @@ function createQuizRunner(containerId, options) {
       });
       html += `</div>`;
       html += `<div class="explanation-box" id="qr-explanation">${q.explanation || ""}</div>`;
+      html += `<div id="qr-ai-slot" hidden>${aiAskHtml(containerId)}</div>`;
       html += `<div class="quiz-footer">
         <div class="progress-text">問題 ${this.idx + 1} / ${this.questions.length}</div>
         <button class="btn secondary" id="qr-next" style="display:none">次へ</button>
@@ -784,11 +863,13 @@ function createQuizRunner(containerId, options) {
       });
       const nextBtn = el.querySelector("#qr-next");
       nextBtn.addEventListener("click", () => { this.idx++; this.render(); });
+      wireAIAsk(el, containerId, () => buildAIPrompt(q, this.picked, options.getPassage ? options.getPassage(q) : null));
     },
 
     select(i) {
       if (this.answered) return;
       this.answered = true;
+      this.picked = i;
       const q = this.questions[this.idx];
       const isCorrect = i === q.answer;
       if (isCorrect) this.correct++;
@@ -799,6 +880,7 @@ function createQuizRunner(containerId, options) {
         else if (bi === i) btn.classList.add("incorrect");
       });
       el.querySelector("#qr-explanation").classList.add("show");
+      el.querySelector("#qr-ai-slot").hidden = false;
       el.querySelector("#qr-next").style.display = "inline-block";
       if (options.onAnswer) options.onAnswer(q, isCorrect);
     }
@@ -876,6 +958,7 @@ const readingState = {
     this.runner = createQuizRunner("reading-quiz-area", {
       questions,
       renderExtra: () => `<div class="quiz-passage">${passage.text}</div>`,
+      getPassage: () => passage.text,
       onAnswer: (q, isCorrect) => recordAnswer("reading", q._qid, isCorrect),
       onFinish: (correct, total) => addHistory("reading", correct, total)
     });
@@ -927,6 +1010,7 @@ const listeningState = {
     const questions = script.questions.map((q, i) => ({ ...q, _qid: id + "-" + i }));
     this.runner = createQuizRunner("lq-quiz-inner", {
       questions,
+      getPassage: () => script.script,
       onAnswer: (q, isCorrect) => recordAnswer("listening", q._qid, isCorrect),
       onFinish: (correct, total) => addHistory("listening", correct, total)
     });
@@ -1035,6 +1119,7 @@ const reviewState = {
         }
         return extra;
       },
+      getPassage: (q) => q._parent ? (q._section === "listening" ? q._parent.script : q._parent.text) : null,
       onAnswer: (q, isCorrect) => {
         const qid = q._section === "grammar" ? q.id : q._qid;
         recordAnswer(q._section, qid, isCorrect);
@@ -1188,7 +1273,7 @@ const mockState = {
 
     if (this.wrongList.length > 0) {
       html += `<h3 class="mock-review-title">間違えた問題の復習 (${this.wrongList.length}問)</h3>`;
-      this.wrongList.forEach(({ q, picked }) => {
+      this.wrongList.forEach(({ q, picked }, i) => {
         html += `
           <div class="mock-review-item">
             <div class="quiz-question">${q.sentence}<span class="tag">${GRAMMAR_CATEGORIES[q.category] || q.category}</span></div>
@@ -1197,6 +1282,7 @@ const mockState = {
               <span class="mock-right">正解: ${q.choices[q.answer]}</span>
             </p>
             <div class="explanation-box show">${q.explanation}</div>
+            ${aiAskHtml("mock" + i)}
           </div>`;
       });
     } else if (answered > 0) {
@@ -1205,6 +1291,9 @@ const mockState = {
 
     html += `<div class="quiz-footer"><span></span><button class="btn" id="mock-retry">メニューに戻る</button></div>`;
     el.innerHTML = html;
+    this.wrongList.forEach(({ q, picked }, i) => {
+      wireAIAsk(el, "mock" + i, () => buildAIPrompt(q, picked, null));
+    });
     document.getElementById("mock-retry").addEventListener("click", () => this.showMenu());
   }
 };
