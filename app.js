@@ -452,6 +452,16 @@ function generatePlan() {
 // ===================== 単語 (Leitner SRS) =====================
 const INTERVALS_DAYS = [0, 1, 3, 7, 16, 35];
 
+// 英語テキストを読み上げる (単語カード用)
+function speakEnglish(text) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "en-US";
+  utter.rate = 0.9;
+  window.speechSynthesis.speak(utter);
+}
+
 const vocabState = {
   queue: [],
   current: null,
@@ -528,21 +538,25 @@ const vocabState = {
         <div class="flashcard-wrap">
           <div class="progress-text">残り ${remaining} 枚</div>
           <div class="flashcard" id="flip-card">
-            <div class="word">${w.word}</div>
+            <div class="word">${w.word} <button class="speak-btn" id="speak-word" type="button" aria-label="発音を聞く">🔊</button></div>
             <div class="pos">${w.pos}</div>
             <div class="hint">クリックして意味を表示</div>
           </div>
         </div>
       `;
       document.getElementById("flip-card").addEventListener("click", () => this.flip());
+      document.getElementById("speak-word").addEventListener("click", (e) => {
+        e.stopPropagation(); // カードがめくれないようにする
+        speakEnglish(w.word);
+      });
     } else {
       el.innerHTML = `
         <div class="flashcard-wrap">
           <div class="progress-text">残り ${remaining} 枚</div>
           <div class="flashcard" id="flip-card">
-            <div class="word">${w.word}</div>
+            <div class="word">${w.word} <button class="speak-btn" id="speak-word" type="button" aria-label="発音を聞く">🔊</button></div>
             <div class="meaning">${w.meaning}</div>
-            <div class="example">${w.example}</div>
+            <div class="example">${w.example} <button class="speak-btn small" id="speak-example" type="button" aria-label="例文を聞く">🔊</button></div>
             <div class="example-ja">${w.exampleJa}</div>
           </div>
           <div class="rate-buttons">
@@ -555,6 +569,15 @@ const vocabState = {
       document.getElementById("rate-again").addEventListener("click", () => this.rate("again"));
       document.getElementById("rate-good").addEventListener("click", () => this.rate("good"));
       document.getElementById("rate-easy").addEventListener("click", () => this.rate("easy"));
+      document.getElementById("speak-word").addEventListener("click", (e) => {
+        e.stopPropagation();
+        speakEnglish(w.word);
+      });
+      document.getElementById("speak-example").addEventListener("click", (e) => {
+        e.stopPropagation();
+        speakEnglish(w.example);
+      });
+      speakEnglish(w.word); // めくった瞬間に発音を自動再生
     }
   },
 

@@ -689,6 +689,20 @@ button.btn:disabled { opacity: .4; cursor: not-allowed; }
 }
 
 /* ---------- レスポンシブ ---------- */
+/* ---------- 単語の発音ボタン ---------- */
+.speak-btn {
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  vertical-align: middle;
+  line-height: 1;
+}
+.speak-btn:hover { background: var(--good-bg); }
+.speak-btn.small { font-size: 15px; }
+
 /* ---------- 今日のミッション ---------- */
 .mission-list {
   list-style: none;
