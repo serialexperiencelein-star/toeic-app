@@ -314,6 +314,9 @@ function renderDashboard() {
     streakEl.appendChild(cell);
   }
 
+  // 今日のミッション
+  renderTodayMissions();
+
   // 外部トレーニングの記録状況
   const extEl = document.getElementById("ext-status");
   if (extEl) {
@@ -331,6 +334,68 @@ function renderDashboard() {
 
   // study plan
   document.getElementById("plan-text").textContent = generatePlan();
+}
+
+// ---- 今日のミッション ----
+// 曜日ベースの固定メニュー + 学習記録による自動チェック
+function renderTodayMissions() {
+  const listEl = document.getElementById("mission-list");
+  const noteEl = document.getElementById("mission-note");
+  if (!listEl) return;
+
+  const today = todayISO();
+  const dow = new Date(today + "T00:00:00").getDay(); // 0=日 ... 6=土
+  const doneToday = (type) => history.some(h => h.date === today && h.type === type);
+  const examSoon = settings.examDate &&
+    Math.ceil((new Date(settings.examDate) - new Date(today)) / 86400000) <= 14;
+
+  // 毎日の基本メニュー
+  const missions = [
+    { label: "単語カードを1セッション (20枚目安)", type: "vocab", nav: "vocab" },
+    { label: "文法・語彙を10問", type: "grammar", nav: "grammar" }
+  ];
+
+  // 曜日メニュー: 月水金=読解 / 火木土=リスニング(アプリ+公式)
+  if (dow === 1 || dow === 3 || dow === 5) {
+    missions.push({ label: "リーディングを1パッセージ", type: "reading", nav: "reading" });
+  }
+  if (dow === 2 || dow === 4 || dow === 6) {
+    missions.push({ label: "アプリのリスニングを1本", type: "listening", nav: "listening" });
+    missions.push({ label: "公式問題集のリスニングを1パート", type: "official-listening", nav: null });
+  }
+  // 土曜=アプリ模試 / 日曜=本番模試(2週間に1回)
+  if (dow === 6) {
+    missions.push({ label: "模試モードで30問タイムアタック", type: "mock", nav: "mock" });
+  }
+  if (dow === 0) {
+    const dMock = daysSinceLast("official-mock");
+    if (settings.targetScore >= 700 && (dMock === null || dMock >= 14)) {
+      missions.push({ label: "公式問題集で本番模試 (2時間通し)", type: "official-mock", nav: null });
+    }
+  }
+
+  listEl.innerHTML = "";
+  let doneCount = 0;
+  missions.forEach(m => {
+    const done = doneToday(m.type);
+    if (done) doneCount++;
+    const li = document.createElement("li");
+    li.className = "mission-item" + (done ? " done" : "");
+    li.innerHTML = `<span class="mission-check">${done ? "✓" : "○"}</span><span>${m.label}</span>`;
+    if (!done && m.nav) {
+      li.classList.add("clickable");
+      li.addEventListener("click", () => showView(m.nav));
+    }
+    listEl.appendChild(li);
+  });
+
+  if (doneCount === missions.length) {
+    noteEl.textContent = "今日のミッション全クリア!おつかれさま、明日もこの調子だよ。";
+  } else if (examSoon) {
+    noteEl.textContent = `残り ${missions.length - doneCount} 個。試験直前期だから、新しいことより「間違えた問題の復習」を優先してね。`;
+  } else {
+    noteEl.textContent = `残り ${missions.length - doneCount} 個。項目をタップするとその画面に飛べるよ。公式問題集の分は下の「アプリ外トレーニング」で記録してね。`;
+  }
 }
 
 function generatePlan() {

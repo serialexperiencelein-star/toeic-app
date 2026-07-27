@@ -689,6 +689,47 @@ button.btn:disabled { opacity: .4; cursor: not-allowed; }
 }
 
 /* ---------- レスポンシブ ---------- */
+/* ---------- 今日のミッション ---------- */
+.mission-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mission-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.mission-item.clickable { cursor: pointer; }
+.mission-item.clickable:hover { border-color: var(--amber); }
+
+.mission-item.done {
+  color: var(--ink-dim);
+  text-decoration: line-through;
+  background: var(--good-bg);
+  border-color: transparent;
+}
+
+.mission-check {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  flex-shrink: 0;
+  color: var(--ink-dim);
+}
+.mission-item.done .mission-check {
+  color: var(--good);
+  text-decoration: none;
+}
+
 /* ---------- 模試モード ---------- */
 .mock-head {
   display: flex;
