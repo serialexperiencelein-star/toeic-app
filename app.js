@@ -135,6 +135,16 @@ function addHistory(type, correct, total) {
   saveJSON(STORAGE_KEYS.history, history);
 }
 
+// 指定タイプの学習を最後にやってから何日経ったか (未実施ならnull)
+function daysSinceLast(type) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].type === type) {
+      return Math.floor((new Date(todayISO()) - new Date(history[i].date)) / 86400000);
+    }
+  }
+  return null;
+}
+
 // ---- 表示テーマ (ライト/ダーク) ----
 const THEME_KEY = "toeic_theme";
 
@@ -215,6 +225,19 @@ document.addEventListener("DOMContentLoaded", () => {
     if (sync.url) sync.pull();
     else sync.setStatus("先に同期URLを設定してね");
   });
+
+  // アプリ外トレーニングの記録
+  const extButtons = {
+    "ext-listening": "official-listening",
+    "ext-reading": "official-reading",
+    "ext-mock": "official-mock"
+  };
+  Object.keys(extButtons).forEach(id => {
+    document.getElementById(id).addEventListener("click", () => {
+      addHistory(extButtons[id], 0, 0);
+      renderDashboard();
+    });
+  });
   if (sync.url) {
     sync.pull();
   } else {
@@ -291,6 +314,21 @@ function renderDashboard() {
     streakEl.appendChild(cell);
   }
 
+  // 外部トレーニングの記録状況
+  const extEl = document.getElementById("ext-status");
+  if (extEl) {
+    const fmt = (type, label) => {
+      const d = daysSinceLast(type);
+      if (d === null) return `${label}: 記録なし`;
+      return `${label}: ${d === 0 ? "今日" : d + "日前"}`;
+    };
+    extEl.textContent = [
+      fmt("official-listening", "公式リスニング"),
+      fmt("official-reading", "公式リーディング"),
+      fmt("official-mock", "本番模試")
+    ].join(" / ");
+  }
+
   // study plan
   document.getElementById("plan-text").textContent = generatePlan();
 }
@@ -313,11 +351,35 @@ function generatePlan() {
   plan += `・リスニング: 週2〜3回、スクリプトを1つずつ音声で聞く\n`;
   plan += `・模試モード: 週1回、30問セットで実力チェック\n\n`;
   if (days <= 14) {
-    plan += "試験が近いから、新しい範囲を広げるより「間違えた問題の復習」を最優先にするといいよ。";
+    plan += "試験が近いから、新しい範囲を広げるより「間違えた問題の復習」を最優先にするといいよ。\n";
   } else if (days <= 45) {
-    plan += "中期戦だね。毎日コツコツ続けて、週末に苦手カテゴリーをまとめて復習するのがおすすめ。";
+    plan += "中期戦だね。毎日コツコツ続けて、週末に苦手カテゴリーをまとめて復習するのがおすすめ。\n";
   } else {
-    plan += "まだ時間があるから、まずは単語と文法の基礎を固めていこう。";
+    plan += "まだ時間があるから、まずは単語と文法の基礎を固めていこう。\n";
+  }
+
+  // ---- アプリ外トレーニングへの誘導 ----
+  const nudges = [];
+  const dListen = daysSinceLast("official-listening");
+  const dMock = daysSinceLast("official-mock");
+  const highTarget = settings.targetScore >= 700;
+
+  if (highTarget) {
+    if (dMock === null) {
+      nudges.push("⚠ 2時間通しの本番模試の記録がまだないよ。公式問題集を時間を計って1回分解くのを予定に入れよう。本番の集中力配分はこれでしか身につかないんだ。");
+    } else if (dMock >= 14 && days > 7) {
+      nudges.push(`⚠ 最後の本番模試から${dMock}日経ってるよ。2週間に1回ペースを守るなら、そろそろ次の1回を。`);
+    }
+    if (dListen === null) {
+      nudges.push("⚠ 公式問題集のリスニング練習の記録がまだないよ。本番は4カ国の発音で出題されるから、アプリの読み上げ音声だけだと不十分。公式音声を週2〜3回聞こう。");
+    } else if (dListen >= 4) {
+      nudges.push(`⚠ 公式リスニングから${dListen}日空いてるよ。耳は空くとすぐ鈍るから、今日1パートだけでも聞こう。`);
+    }
+  }
+  if (nudges.length > 0) {
+    plan += "\n【アプリ外でやるべきこと】\n" + nudges.join("\n");
+  } else if (highTarget) {
+    plan += "\nアプリ外のトレーニングもいいペースで回せてるよ。この調子!";
   }
   return plan;
 }
