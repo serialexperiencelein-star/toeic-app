@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TOEIC学習アプリ</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <h1>📘 TOEIC学習アプリ</h1>
+  <nav>
+    <button id="nav-dashboard" class="active">ダッシュボード</button>
+    <button id="nav-vocab">単語</button>
+    <button id="nav-grammar">文法・語彙</button>
+    <button id="nav-reading">リーディング</button>
+    <button id="nav-listening">リスニング</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- ダッシュボード -->
+  <div id="view-dashboard" class="view active">
+    <div class="card">
+      <h2>目標設定</h2>
+      <form id="settings-form">
+        <div class="form-row">
+          <label>目標スコア
+            <input type="number" id="input-target-score" min="10" max="990" step="5">
+          </label>
+          <label>試験日
+            <input type="date" id="input-exam-date">
+          </label>
+          <button type="submit" class="btn">保存</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="grid-2">
+      <div class="card stat-box">
+        <div class="num" id="dday-value">―</div>
+        <div class="label">試験日まで</div>
+      </div>
+      <div class="card stat-box">
+        <div class="num" id="target-score-value">―</div>
+        <div class="label">目標スコア</div>
+      </div>
+      <div class="card stat-box">
+        <div class="num" id="vocab-mastered">0 / 0</div>
+        <div class="label">習得した単語</div>
+      </div>
+      <div class="card stat-box">
+        <div class="num" id="grammar-accuracy">―</div>
+        <div class="label">文法・語彙 正答率</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>カテゴリー別 正答率 (文法・語彙)</h2>
+      <div id="category-bars"></div>
+    </div>
+
+    <div class="card">
+      <h2>学習ストリーク (直近30日)</h2>
+      <div class="streak-grid" id="streak-grid"></div>
+      <p class="progress-text" style="margin-top:10px">総学習セッション数: <span id="session-count">0</span></p>
+    </div>
+
+    <div class="card">
+      <h2>おすすめ学習プラン</h2>
+      <div class="plan-text" id="plan-text"></div>
+    </div>
+
+    <div class="card">
+      <h2>クラウド同期 (Googleスプレッドシート)</h2>
+      <p class="progress-text">Apps ScriptのURLを設定すると、スマホとパソコンで進捗が自動同期されるよ。設定方法はSETUP.mdを見てね。</p>
+      <form id="sync-form">
+        <div class="form-row">
+          <label style="flex:1; min-width:240px">同期URL (Apps ScriptのウェブアプリURL)
+            <input type="url" id="input-sync-url" placeholder="https://script.google.com/macros/s/.../exec" style="width:100%">
+          </label>
+          <button type="submit" class="btn">保存して接続</button>
+          <button type="button" class="btn secondary" id="sync-now">今すぐ同期</button>
+        </div>
+      </form>
+      <p class="progress-text" id="sync-status"></p>
+    </div>
+  </div>
+
+  <!-- 単語 -->
+  <div id="view-vocab" class="view">
+    <div class="card">
+      <h2>単語フラッシュカード</h2>
+      <div id="vocab-content"></div>
+    </div>
+  </div>
+
+  <!-- 文法・語彙 -->
+  <div id="view-grammar" class="view"></div>
+
+  <!-- リーディング -->
+  <div id="view-reading" class="view"></div>
+
+  <!-- リスニング -->
+  <div id="view-listening" class="view"></div>
+
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
