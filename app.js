@@ -478,13 +478,25 @@ const vocabState = {
     const level = levelSel ? levelSel.value : "all";
     const newLimit = limitSel ? parseInt(limitSel.value, 10) : 20;
 
-    const pool = level === "all" ? VOCAB : VOCAB.filter(w => w.level === parseInt(level, 10));
-    const due = pool.filter(w => {
-      const p = vocabProgress[w.id];
-      return p && new Date(p.next).getTime() <= now;
-    });
-    const unseen = pool.filter(w => !vocabProgress[w.id]);
-    this.queue = due.concat(unseen.slice(0, Math.max(0, newLimit - due.length)));
+    this.weakMode = level === "weak";
+    if (this.weakMode) {
+      // 苦手モード: 一度でも学習していて、まだ習得(box5)に届いていない単語だけを期日に関係なく集める
+      const weak = VOCAB.filter(w => {
+        const p = vocabProgress[w.id];
+        return p && p.box < 5;
+      });
+      weak.sort((a, b) => (vocabProgress[a.id].box - vocabProgress[b.id].box)); // 苦手な順
+      this.queue = weak;
+    } else {
+      const pool = level === "all" ? VOCAB : VOCAB.filter(w => w.level === parseInt(level, 10));
+      const due = pool.filter(w => {
+        const p = vocabProgress[w.id];
+        return p && new Date(p.next).getTime() <= now;
+      });
+      const unseen = pool.filter(w => !vocabProgress[w.id]);
+      this.queue = due.concat(unseen.slice(0, Math.max(0, newLimit - due.length)));
+    }
+    this.retryQueue = [];
     this.sessionGood = 0;
     this.sessionTotal = 0;
     this.next();
@@ -492,6 +504,12 @@ const vocabState = {
 
   next() {
     this.flipped = false;
+    // 本編を終えたら「もう一度」にした単語を最後にまとめて出し直す
+    if (this.queue.length === 0 && this.retryQueue.length > 0) {
+      this.queue = this.retryQueue;
+      this.retryQueue = [];
+      this.inRetry = true;
+    }
     if (this.queue.length === 0) {
       this.renderEmpty();
       if (this.sessionTotal > 0) {
@@ -509,6 +527,7 @@ const vocabState = {
     if (rating === "again") {
       p.box = 0;
       p.next = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      if (!this.retryQueue.some(x => x.id === w.id)) this.retryQueue.push(w);
     } else if (rating === "good") {
       p.box = Math.min(5, p.box + 1);
       p.next = new Date(Date.now() + INTERVALS_DAYS[p.box] * 86400000).toISOString();
@@ -536,7 +555,7 @@ const vocabState = {
     if (!this.flipped) {
       el.innerHTML = `
         <div class="flashcard-wrap">
-          <div class="progress-text">残り ${remaining} 枚</div>
+          <div class="progress-text">残り ${remaining} 枚${this.inRetry ? " ・ 🔁 覚えきれなかった単語の復習中" : ""}</div>
           <div class="flashcard" id="flip-card">
             <div class="word">${w.word} <button class="speak-btn" id="speak-word" type="button" aria-label="発音を聞く">🔊</button></div>
             <div class="pos">${w.pos}</div>
@@ -552,7 +571,7 @@ const vocabState = {
     } else {
       el.innerHTML = `
         <div class="flashcard-wrap">
-          <div class="progress-text">残り ${remaining} 枚</div>
+          <div class="progress-text">残り ${remaining} 枚${this.inRetry ? " ・ 🔁 覚えきれなかった単語の復習中" : ""}</div>
           <div class="flashcard" id="flip-card">
             <div class="word">${w.word} <button class="speak-btn" id="speak-word" type="button" aria-label="発音を聞く">🔊</button></div>
             <div class="meaning">${w.meaning}</div>
@@ -583,9 +602,15 @@ const vocabState = {
 
   renderEmpty() {
     const el = document.getElementById("vocab-content");
-    const msg = this.sessionTotal > 0
-      ? `このセッションはおしまい!${this.sessionTotal}枚復習して、${this.sessionGood}枚を「普通」以上で回答したよ。`
-      : "今復習すべき単語はないよ。また後で来てね。";
+    this.inRetry = false;
+    let msg;
+    if (this.sessionTotal > 0) {
+      msg = `このセッションはおしまい!${this.sessionTotal}枚復習して、${this.sessionGood}枚を「普通」以上で回答したよ。`;
+    } else if (this.weakMode) {
+      msg = "苦手な単語はいま1つもないよ。まずは「すべて」やレベル別で新しい単語を学習してね。";
+    } else {
+      msg = "今復習すべき単語はないよ。「苦手のみ」に切り替えると、覚えきれてない単語をまとめて復習できるよ。";
+    }
     el.innerHTML = `<div class="empty-msg">${msg}<br><br><button class="btn" id="vocab-restart">もう一度読み込む</button></div>`;
     document.getElementById("vocab-restart").addEventListener("click", () => this.init());
   }
