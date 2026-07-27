@@ -615,6 +615,7 @@ button.btn:disabled { opacity: .4; cursor: not-allowed; }
   line-height: 1.8;
   display: none;
   max-width: 44em;
+  white-space: pre-line; /* 解説の段落 (正解の理由 / 誤答 / コツ) を改行して見せる */
 }
 
 .explanation-box.show { display: block; }
