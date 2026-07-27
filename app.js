@@ -153,8 +153,9 @@ function applyTheme(theme) {
 applyTheme(effectiveTheme());
 
 // ---- ルーティング / ナビ ----
-const views = ["dashboard", "vocab", "grammar", "reading", "listening"];
+const views = ["dashboard", "vocab", "grammar", "reading", "listening", "mock"];
 function showView(name) {
+  mockState.stopTimer(); // 画面を離れたら模試タイマーを止める
   views.forEach(v => {
     document.getElementById("view-" + v).classList.toggle("active", v === name);
     document.getElementById("nav-" + v).classList.toggle("active", v === name);
@@ -164,6 +165,7 @@ function showView(name) {
   if (name === "grammar") grammarState.showMenu();
   if (name === "reading") readingState.showList();
   if (name === "listening") listeningState.showList();
+  if (name === "mock") mockState.showMenu();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -176,6 +178,17 @@ document.addEventListener("DOMContentLoaded", () => {
     localStorage.setItem(THEME_KEY, next);
     applyTheme(next);
   });
+
+  // 単語学習の設定
+  document.getElementById("vocab-level").addEventListener("change", (e) => {
+    localStorage.setItem("toeic_vocab_level", e.target.value);
+    vocabState.init();
+  });
+  document.getElementById("vocab-new-limit").addEventListener("change", (e) => {
+    localStorage.setItem("toeic_vocab_new_limit", e.target.value);
+    vocabState.init();
+  });
+  document.getElementById("vocab-reload").addEventListener("click", () => vocabState.init());
   document.getElementById("settings-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const score = parseInt(document.getElementById("input-target-score").value, 10) || 730;
@@ -236,6 +249,18 @@ function renderDashboard() {
   // total sessions
   document.getElementById("session-count").textContent = history.length;
 
+  // latest mock result
+  const mocks = history.filter(h => h.type === "mock");
+  const mockEl = document.getElementById("mock-latest");
+  if (mockEl) {
+    if (mocks.length > 0) {
+      const last = mocks[mocks.length - 1];
+      mockEl.textContent = last.correct + " / " + last.total;
+    } else {
+      mockEl.textContent = "―";
+    }
+  }
+
   // category bars
   const barsEl = document.getElementById("category-bars");
   barsEl.innerHTML = "";
@@ -285,7 +310,8 @@ function generatePlan() {
   plan += `・単語: 1日${wordsPerDay}語を目安に復習/新規学習(残り${remainingWords}語)\n`;
   plan += `・文法/語彙(Part5): 1日5〜10問を目安に解く\n`;
   plan += `・リーディング: 週2〜3回、パッセージを1つずつ\n`;
-  plan += `・リスニング: 週2〜3回、スクリプトを1つずつ音声で聞く\n\n`;
+  plan += `・リスニング: 週2〜3回、スクリプトを1つずつ音声で聞く\n`;
+  plan += `・模試モード: 週1回、30問セットで実力チェック\n\n`;
   if (days <= 14) {
     plan += "試験が近いから、新しい範囲を広げるより「間違えた問題の復習」を最優先にするといいよ。";
   } else if (days <= 45) {
@@ -308,12 +334,20 @@ const vocabState = {
 
   init() {
     const now = Date.now();
-    const due = VOCAB.filter(w => {
+    const levelSel = document.getElementById("vocab-level");
+    const limitSel = document.getElementById("vocab-new-limit");
+    if (levelSel) levelSel.value = localStorage.getItem("toeic_vocab_level") || "all";
+    if (limitSel) limitSel.value = localStorage.getItem("toeic_vocab_new_limit") || "20";
+    const level = levelSel ? levelSel.value : "all";
+    const newLimit = limitSel ? parseInt(limitSel.value, 10) : 20;
+
+    const pool = level === "all" ? VOCAB : VOCAB.filter(w => w.level === parseInt(level, 10));
+    const due = pool.filter(w => {
       const p = vocabProgress[w.id];
       return p && new Date(p.next).getTime() <= now;
     });
-    const unseen = VOCAB.filter(w => !vocabProgress[w.id]);
-    this.queue = due.concat(unseen.slice(0, Math.max(0, 20 - due.length)));
+    const unseen = pool.filter(w => !vocabProgress[w.id]);
+    this.queue = due.concat(unseen.slice(0, Math.max(0, newLimit - due.length)));
     this.sessionGood = 0;
     this.sessionTotal = 0;
     this.next();
@@ -489,7 +523,7 @@ const grammarState = {
         <p class="progress-text">出題数を選んで開始してね。</p>
         <div class="form-row">
           <button class="btn" id="gq-10">10問セット</button>
-          <button class="btn secondary" id="gq-all">全24問</button>
+          <button class="btn secondary" id="gq-all">全${GRAMMAR_QUESTIONS.length}問</button>
         </div>
       </div>
       <div class="card" id="grammar-quiz-card" style="display:none">
@@ -609,12 +643,178 @@ const listeningState = {
       return;
     }
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "en-US";
-    utter.rate = 0.95;
+
+    // 会話スクリプト (M:/W: 行) は話者ごとにピッチを変えて交互に読み上げる
+    const lines = text.split("\n").filter(l => l.trim() !== "");
+    const isDialogue = lines.some(l => /^[MW]:\s/.test(l.trim()));
+    const parts = isDialogue
+      ? lines.map(l => {
+          const m = l.trim().match(/^([MW]):\s*(.*)$/);
+          return m ? { speaker: m[1], text: m[2] } : { speaker: null, text: l.trim() };
+        })
+      : [{ speaker: null, text }];
+
     status.textContent = "再生中...";
-    utter.onend = () => { status.textContent = "再生終了"; };
-    utter.onerror = () => { status.textContent = "再生エラー。「スクリプトを表示」で確認してね。"; };
-    window.speechSynthesis.speak(utter);
+    let i = 0;
+    const speakNext = () => {
+      if (i >= parts.length) { status.textContent = "再生終了"; return; }
+      const part = parts[i++];
+      const utter = new SpeechSynthesisUtterance(part.text);
+      utter.lang = "en-US";
+      utter.rate = 0.95;
+      if (part.speaker === "M") utter.pitch = 0.7;
+      if (part.speaker === "W") utter.pitch = 1.25;
+      utter.onend = speakNext;
+      utter.onerror = () => { status.textContent = "再生エラー。「スクリプトを表示」で確認してね。"; };
+      window.speechSynthesis.speak(utter);
+    };
+    speakNext();
   }
 };
+
+// ===================== 模試モード (Part5 タイムアタック) =====================
+const mockState = {
+  qs: [],
+  idx: 0,
+  correct: 0,
+  wrongList: [],
+  timer: null,
+  deadline: 0,
+  running: false,
+
+  showMenu() {
+    this.stopTimer();
+    this.running = false;
+    const el = document.getElementById("view-mock");
+    el.innerHTML = `
+      <div class="card">
+        <h2>模試モード (Part 5 タイムアタック)</h2>
+        <p class="progress-text">本番と同じ緊張感で解くモード。解説は最後にまとめて表示されるよ。途中で他の画面に移ると中断されるから注意してね。</p>
+        <div class="form-row">
+          <button class="btn" id="mock-30">本番セット (30問・10分)</button>
+          <button class="btn secondary" id="mock-15">ハーフ (15問・5分)</button>
+        </div>
+      </div>
+      <div class="card" id="mock-quiz-card" style="display:none">
+        <div id="mock-quiz-area"></div>
+      </div>
+    `;
+    document.getElementById("mock-30").addEventListener("click", () => this.start(30, 600));
+    document.getElementById("mock-15").addEventListener("click", () => this.start(15, 300));
+  },
+
+  start(count, seconds) {
+    this.qs = [...GRAMMAR_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, count);
+    this.idx = 0;
+    this.correct = 0;
+    this.wrongList = [];
+    this.running = true;
+    this.deadline = Date.now() + seconds * 1000;
+    document.getElementById("mock-quiz-card").style.display = "block";
+    this.stopTimer();
+    this.timer = setInterval(() => this.tick(), 250);
+    this.renderQ();
+  },
+
+  tick() {
+    const remain = this.deadline - Date.now();
+    if (remain <= 0) {
+      this.finish(true);
+      return;
+    }
+    const el = document.getElementById("mock-timer");
+    if (el) {
+      const s = Math.ceil(remain / 1000);
+      const mm = String(Math.floor(s / 60)).padStart(2, "0");
+      const ss = String(s % 60).padStart(2, "0");
+      el.textContent = mm + ":" + ss;
+      el.classList.toggle("mock-timer-warn", s <= 60);
+    }
+  },
+
+  stopTimer() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+  },
+
+  renderQ() {
+    if (this.idx >= this.qs.length) {
+      this.finish(false);
+      return;
+    }
+    const q = this.qs[this.idx];
+    const el = document.getElementById("mock-quiz-area");
+    let html = `
+      <div class="mock-head">
+        <span class="progress-text">問題 ${this.idx + 1} / ${this.qs.length}</span>
+        <span class="mock-timer" id="mock-timer">--:--</span>
+      </div>
+      <div class="quiz-question">${q.sentence}</div>
+      <div class="choice-list">`;
+    q.choices.forEach((c, i) => {
+      html += `<button class="choice-btn" data-idx="${i}">${c}</button>`;
+    });
+    html += `</div>`;
+    el.innerHTML = html;
+    el.querySelectorAll(".choice-btn").forEach(btn => {
+      btn.addEventListener("click", () => this.select(parseInt(btn.dataset.idx, 10)));
+    });
+    this.tick();
+  },
+
+  select(i) {
+    if (!this.running) return;
+    const q = this.qs[this.idx];
+    const isCorrect = i === q.answer;
+    if (isCorrect) this.correct++;
+    else this.wrongList.push({ q, picked: i });
+    // カテゴリー別成績にも反映する
+    const s = grammarStats[q.category] || { correct: 0, total: 0 };
+    s.total++;
+    if (isCorrect) s.correct++;
+    grammarStats[q.category] = s;
+    saveJSON(STORAGE_KEYS.grammarStats, grammarStats);
+    this.idx++;
+    this.renderQ();
+  },
+
+  finish(timedOut) {
+    this.stopTimer();
+    if (!this.running) return;
+    this.running = false;
+    const answered = this.idx;
+    const total = this.qs.length;
+    // 時間切れで未回答だった問題も復習リストに載せる (成績には数えない)
+    this.qs.slice(this.idx).forEach(q => this.wrongList.push({ q, picked: null }));
+    addHistory("mock", this.correct, total);
+
+    const pct = total > 0 ? Math.round((this.correct / total) * 100) : 0;
+    const el = document.getElementById("mock-quiz-area");
+    let html = `
+      <div class="result-summary">
+        <div class="score">${this.correct} / ${total}</div>
+        <div class="progress-text">${timedOut ? "時間切れ!" : "完走!"} 正答率 ${pct}%(回答 ${answered}問)</div>
+      </div>`;
+
+    if (this.wrongList.length > 0) {
+      html += `<h3 class="mock-review-title">間違えた問題の復習 (${this.wrongList.length}問)</h3>`;
+      this.wrongList.forEach(({ q, picked }) => {
+        html += `
+          <div class="mock-review-item">
+            <div class="quiz-question">${q.sentence}<span class="tag">${GRAMMAR_CATEGORIES[q.category] || q.category}</span></div>
+            <p class="mock-review-answer">
+              <span class="mock-wrong">あなたの回答: ${picked === null ? "(未回答)" : q.choices[picked]}</span><br>
+              <span class="mock-right">正解: ${q.choices[q.answer]}</span>
+            </p>
+            <div class="explanation-box show">${q.explanation}</div>
+          </div>`;
+      });
+    } else if (answered > 0) {
+      html += `<p class="progress-text" style="text-align:center">全問正解!すごいっ!</p>`;
+    }
+
+    html += `<div class="quiz-footer"><span></span><button class="btn" id="mock-retry">メニューに戻る</button></div>`;
+    el.innerHTML = html;
+    document.getElementById("mock-retry").addEventListener("click", () => this.showMenu());
+  }
+};
+

@@ -677,7 +677,63 @@ button.btn:disabled { opacity: .4; cursor: not-allowed; }
 
 .empty-msg { text-align: center; color: var(--ink-dim); padding: 34px 0; }
 
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink-dim);
+  border: 1px solid var(--line);
+  margin-left: 6px;
+}
+
 /* ---------- レスポンシブ ---------- */
+/* ---------- 模試モード ---------- */
+.mock-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.mock-timer {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber-ink);
+  background: var(--board-bg);
+  color: var(--board-amber);
+  padding: 4px 14px;
+  border-radius: 6px;
+  letter-spacing: .06em;
+}
+
+.mock-timer-warn { color: #FF6B5E; }
+
+.mock-review-title {
+  font-family: var(--font-sign);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  margin: 26px 0 12px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--pass-line);
+}
+
+.mock-review-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mock-review-item:last-of-type { border-bottom: none; }
+
+.mock-review-answer { font-size: 13.5px; margin: 8px 0; line-height: 1.7; }
+.mock-wrong { color: var(--bad); }
+.mock-right { color: var(--good); font-weight: 700; }
+
 @media (max-width: 640px) {
   main { padding: 16px 12px 50px; }
   header { padding: 12px 14px 0; }
@@ -686,6 +742,7 @@ button.btn:disabled { opacity: .4; cursor: not-allowed; }
   .board-value { font-size: 19px; }
   .flashcard .word { font-size: 26px; }
   .streak-grid { grid-template-columns: repeat(10, 1fr); }
+  .mock-timer { font-size: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

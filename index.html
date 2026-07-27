@@ -23,6 +23,7 @@
     <button id="nav-grammar">文法・語彙</button>
     <button id="nav-reading">リーディング</button>
     <button id="nav-listening">リスニング</button>
+    <button id="nav-mock">模試</button>
   </nav>
 </header>
 
@@ -48,6 +49,10 @@
       <div class="board-row">
         <div class="board-label">ON-TIME RATE<span class="ja">文法・語彙 正答率</span></div>
         <div class="board-value" id="grammar-accuracy">―</div>
+      </div>
+      <div class="board-row">
+        <div class="board-label">FLIGHT CHECK<span class="ja">直近の模試</span></div>
+        <div class="board-value" id="mock-latest">―</div>
       </div>
     </div>
 
@@ -102,6 +107,26 @@
   <div id="view-vocab" class="view">
     <div class="card">
       <h2>単語フラッシュカード</h2>
+      <div class="form-row" style="margin-bottom:16px">
+        <label>レベル
+          <select id="vocab-level">
+            <option value="all">すべて</option>
+            <option value="1">Lv1 基礎</option>
+            <option value="2">Lv2 600点</option>
+            <option value="3">Lv3 730点</option>
+            <option value="4">Lv4 860点</option>
+          </select>
+        </label>
+        <label>新規カードの上限
+          <select id="vocab-new-limit">
+            <option value="10">10枚</option>
+            <option value="20" selected>20枚</option>
+            <option value="30">30枚</option>
+            <option value="50">50枚</option>
+          </select>
+        </label>
+        <button type="button" class="btn secondary" id="vocab-reload">読み込み直す</button>
+      </div>
       <div id="vocab-content"></div>
     </div>
   </div>
@@ -115,9 +140,18 @@
   <!-- リスニング -->
   <div id="view-listening" class="view"></div>
 
+  <!-- 模試 -->
+  <div id="view-mock" class="view"></div>
+
 </main>
 
-<script src="data.js"></script>
+<script src="data-vocab-1.js"></script>
+<script src="data-vocab-2.js"></script>
+<script src="data-vocab-3.js"></script>
+<script src="data-vocab-4.js"></script>
+<script src="data-grammar.js"></script>
+<script src="data-reading.js"></script>
+<script src="data-listening.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
