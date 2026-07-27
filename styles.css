@@ -1,331 +1,693 @@
+/* ============================================================
+   TOEIC学習アプリ — "DEPARTURES" デザイン
+   コンセプト: 空港の出発案内板 × 搭乗券。
+   目標スコアは目的地、試験日は出発日。
+   ============================================================ */
+
 :root {
-  --bg: #0f172a;
-  --bg-card: #1e293b;
-  --bg-card-hover: #263449;
-  --text: #e2e8f0;
-  --text-dim: #94a3b8;
-  --accent: #38bdf8;
-  --accent-dark: #0284c7;
-  --good: #4ade80;
-  --bad: #f87171;
-  --warn: #fbbf24;
-  --border: #334155;
-  --radius: 12px;
+  /* 紙とインク (ライトテーマ基準) */
+  --bg: #EDEBE3;
+  --card: #FAF9F4;
+  --ink: #1B2130;
+  --ink-dim: #6A7080;
+  --line: #D9D5C9;
+
+  /* アクセント: 案内板アンバー */
+  --amber: #DE9800;
+  --amber-ink: #8A5F00;
+
+  /* 電光掲示板 (両テーマ共通で常に暗い — 実物のディスプレイ) */
+  --board-bg: #0E1420;
+  --board-row: #131A29;
+  --board-line: #202A3D;
+  --board-amber: #FFB300;
+  --board-white: #E8ECF4;
+  --board-dim: #66708A;
+
+  /* 搭乗券の紙 */
+  --pass-paper: #F7F4EA;
+  --pass-ink: #1B2130;
+  --pass-dim: #6A7080;
+  --pass-line: #C9C4B4;
+
+  /* サインボード (ヘッダー) */
+  --sign-bg: #16202F;
+  --sign-text: #E8ECF4;
+  --sign-dim: #8B95A8;
+
+  /* 正誤のセマンティックカラー */
+  --good: #1E7D46;
+  --good-bg: rgba(30, 125, 70, .09);
+  --bad: #B3372E;
+  --bad-bg: rgba(179, 55, 46, .08);
+
+  --focus: #2456C9;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 4px 16px rgba(27, 33, 48, .05);
+
+  --font-body: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  --font-sign: "Archivo", "Noto Sans JP", sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans JP", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0A0F19;
+    --card: #121927;
+    --ink: #E5E8EF;
+    --ink-dim: #939CAF;
+    --line: #26304A;
+    --amber: #FFB300;
+    --amber-ink: #FFC94D;
+    --pass-paper: #EFEBDD;
+    --sign-bg: #101724;
+    --good: #47C97D;
+    --good-bg: rgba(71, 201, 125, .1);
+    --bad: #F07B72;
+    --bad-bg: rgba(240, 123, 114, .1);
+    --focus: #7BA3F5;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .35);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0A0F19;
+  --card: #121927;
+  --ink: #E5E8EF;
+  --ink-dim: #939CAF;
+  --line: #26304A;
+  --amber: #FFB300;
+  --amber-ink: #FFC94D;
+  --pass-paper: #EFEBDD;
+  --sign-bg: #101724;
+  --good: #47C97D;
+  --good-bg: rgba(71, 201, 125, .1);
+  --bad: #F07B72;
+  --bad-bg: rgba(240, 123, 114, .1);
+  --focus: #7BA3F5;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .35);
+}
+
+:root[data-theme="light"] {
+  --bg: #EDEBE3;
+  --card: #FAF9F4;
+  --ink: #1B2130;
+  --ink-dim: #6A7080;
+  --line: #D9D5C9;
+  --amber: #DE9800;
+  --amber-ink: #8A5F00;
+  --pass-paper: #F7F4EA;
+  --sign-bg: #16202F;
+  --good: #1E7D46;
+  --good-bg: rgba(30, 125, 70, .09);
+  --bad: #B3372E;
+  --bad-bg: rgba(179, 55, 46, .08);
+  --focus: #2456C9;
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 4px 16px rgba(27, 33, 48, .05);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  font-family: var(--font-body);
   background: var(--bg);
-  color: var(--text);
+  color: var(--ink);
   min-height: 100vh;
+  line-height: 1.6;
 }
 
+button { font-family: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- ヘッダー: 空港サインボード ---------- */
 header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px;
-  background: var(--bg-card);
-  border-bottom: 1px solid var(--border);
+  background: var(--sign-bg);
+  color: var(--sign-text);
+  padding: 14px 22px 0;
   position: sticky;
   top: 0;
   z-index: 10;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .25);
+}
+
+.header-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 header h1 {
-  font-size: 20px;
+  font-family: var(--font-sign);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: .02em;
   margin: 0;
-  color: var(--accent);
 }
+
+header h1 .en {
+  color: var(--board-amber);
+  font-weight: 800;
+  letter-spacing: .12em;
+  margin-right: 8px;
+}
+
+#theme-toggle {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, .25);
+  color: var(--sign-text);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#theme-toggle:hover { border-color: var(--board-amber); color: var(--board-amber); }
 
 nav {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 10px;
+  overflow-x: auto;
 }
 
 nav button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  padding: 8px 14px;
-  border-radius: 999px;
+  background: none;
+  border: none;
+  color: var(--sign-dim);
+  padding: 8px 14px 11px;
+  font-size: 13.5px;
+  font-weight: 500;
   cursor: pointer;
-  font-size: 14px;
-  transition: all .15s;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  transition: color .15s;
 }
 
-nav button:hover { border-color: var(--accent); color: var(--text); }
+nav button:hover { color: var(--sign-text); }
 
 nav button.active {
-  background: var(--accent);
-  color: #05202e;
-  border-color: var(--accent);
-  font-weight: 600;
+  color: var(--board-amber);
+  border-bottom-color: var(--board-amber);
+  font-weight: 700;
 }
 
 main {
-  max-width: 900px;
+  max-width: 860px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 26px 20px 60px;
 }
 
 .view { display: none; }
 .view.active { display: block; }
 
+/* ---------- カード共通 ---------- */
 .card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 20px;
-  margin-bottom: 18px;
+  padding: 22px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow);
 }
 
 .card h2 {
-  margin-top: 0;
-  font-size: 17px;
-  color: var(--accent);
-}
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-@media (max-width: 640px) {
-  .grid-2 { grid-template-columns: 1fr; }
-  main { padding: 14px; }
-  header { padding: 12px 14px; flex-direction: column; align-items: flex-start; gap: 10px; }
-}
-
-.stat-box {
-  text-align: center;
-  padding: 14px;
-}
-
-.stat-box .num {
-  font-size: 28px;
+  margin: 0 0 14px;
+  font-family: var(--font-sign);
+  font-size: 13px;
   font-weight: 700;
-  color: var(--accent);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.stat-box .label {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-top: 4px;
+.card h2::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  background: var(--amber);
+  border-radius: 3px;
+  flex-shrink: 0;
 }
 
+/* ---------- 出発案内板 ---------- */
+.board {
+  background: var(--board-bg);
+  border-radius: var(--radius);
+  padding: 18px 20px 14px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+}
+
+.board-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: .22em;
+  color: var(--board-dim);
+  text-transform: uppercase;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--board-line);
+}
+
+.board-head .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--board-amber);
+  display: inline-block;
+  margin-right: 7px;
+  animation: blink 2.4s infinite;
+}
+
+@keyframes blink { 0%, 78% { opacity: 1; } 82%, 92% { opacity: .25; } 100% { opacity: 1; } }
+
+.board-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--board-line);
+  font-family: var(--font-mono);
+}
+
+.board-row:last-child { border-bottom: none; }
+
+.board-label {
+  font-size: 11px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--board-dim);
+}
+
+.board-label .ja {
+  display: block;
+  letter-spacing: .08em;
+  color: var(--board-white);
+  font-size: 12.5px;
+  font-family: var(--font-body);
+  margin-top: 2px;
+}
+
+.board-value {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--board-amber);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---------- 正答率バー ---------- */
 .bar-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 12px;
+  margin-bottom: 11px;
   font-size: 13px;
 }
 
-.bar-row .bar-label { width: 110px; flex-shrink: 0; color: var(--text-dim); }
+.bar-row .bar-label { width: 100px; flex-shrink: 0; color: var(--ink-dim); }
+
 .bar-track {
   flex: 1;
-  height: 10px;
-  background: #0b1424;
-  border-radius: 6px;
+  height: 8px;
+  background: var(--line);
+  border-radius: 4px;
   overflow: hidden;
 }
+
 .bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent-dark), var(--accent));
-  border-radius: 6px;
-  transition: width .3s;
+  background: var(--amber);
+  border-radius: 4px;
+  transition: width .4s;
 }
-.bar-pct { width: 42px; text-align: right; color: var(--text-dim); }
 
+.bar-pct {
+  width: 44px;
+  text-align: right;
+  color: var(--ink-dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- ストリーク ---------- */
 .streak-grid {
   display: grid;
   grid-template-columns: repeat(15, 1fr);
   gap: 4px;
 }
+
 .streak-cell {
   aspect-ratio: 1;
   border-radius: 3px;
-  background: #0b1424;
+  background: var(--line);
 }
-.streak-cell.active { background: var(--accent); }
 
+.streak-cell.active { background: var(--amber); }
+
+/* ---------- フォーム ---------- */
 .form-row {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
   align-items: flex-end;
-  margin-bottom: 10px;
 }
+
 .form-row label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   font-size: 12px;
-  color: var(--text-dim);
-}
-input, select {
-  background: #0b1424;
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 14px;
+  color: var(--ink-dim);
 }
 
+input, select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 9px 11px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-family: var(--font-body);
+}
+
+input:focus { border-color: var(--amber); outline: none; }
+
 button.btn {
-  background: var(--accent);
-  color: #05202e;
+  background: var(--ink);
+  color: var(--card);
   border: none;
-  padding: 9px 18px;
-  border-radius: 8px;
-  font-weight: 600;
+  padding: 10px 20px;
+  border-radius: 7px;
+  font-weight: 700;
   cursor: pointer;
   font-size: 14px;
+  transition: opacity .15s;
 }
-button.btn:hover { background: var(--accent-dark); color: #fff; }
+
+button.btn:hover { opacity: .85; }
+
 button.btn.secondary {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
+  background: none;
+  border: 1.5px solid var(--line);
+  color: var(--ink);
 }
-button.btn.secondary:hover { border-color: var(--accent); }
+
+button.btn.secondary:hover { border-color: var(--amber); color: var(--amber-ink); opacity: 1; }
+
 button.btn:disabled { opacity: .4; cursor: not-allowed; }
 
 .plan-text {
   white-space: pre-line;
-  line-height: 1.8;
+  line-height: 1.9;
   font-size: 14px;
-  color: var(--text);
+  max-width: 40em;
 }
 
-/* --- Flashcard --- */
+.progress-text { font-size: 13px; color: var(--ink-dim); }
+
+/* ---------- 単語: 搭乗券 ---------- */
 .flashcard-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 18px;
 }
+
 .flashcard {
   width: 100%;
-  max-width: 420px;
-  min-height: 220px;
-  background: linear-gradient(160deg, #1e293b, #16202f);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  max-width: 460px;
+  min-height: 230px;
+  background: var(--pass-paper);
+  color: var(--pass-ink);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 26px 28px 34px;
   text-align: center;
   cursor: pointer;
   user-select: none;
+  position: relative;
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
-.flashcard .word { font-size: 30px; font-weight: 700; color: var(--accent); }
-.flashcard .pos { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
-.flashcard .meaning { font-size: 20px; margin-top: 14px; }
-.flashcard .example { font-size: 14px; color: var(--text-dim); margin-top: 14px; }
-.flashcard .example-ja { font-size: 13px; color: var(--text-dim); margin-top: 6px; }
-.flashcard .hint { font-size: 12px; color: var(--text-dim); margin-top: 16px; }
 
-.rate-buttons { display: flex; gap: 10px; }
+/* 券面上部の帯 */
+.flashcard::before {
+  content: "BOARDING PASS — VOCABULARY";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  background: var(--sign-bg);
+  color: var(--board-amber);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .3em;
+  padding: 7px 0 6px;
+}
+
+/* 券面下部のバーコード */
+.flashcard::after {
+  content: "";
+  position: absolute;
+  bottom: 10px; left: 28px; right: 28px;
+  height: 14px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--pass-ink) 0 2px, transparent 2px 5px,
+    var(--pass-ink) 5px 6px, transparent 6px 11px,
+    var(--pass-ink) 11px 14px, transparent 14px 17px
+  );
+  opacity: .55;
+}
+
+.flashcard .word {
+  font-family: var(--font-sign);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: .01em;
+  margin-top: 14px;
+}
+
+.flashcard .pos {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: .2em;
+  color: var(--pass-dim);
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+.flashcard .meaning { font-size: 20px; font-weight: 700; margin-top: 12px; }
+
+.flashcard .example {
+  font-size: 14px;
+  color: var(--pass-ink);
+  margin-top: 14px;
+  border-top: 1px dashed var(--pass-line);
+  padding-top: 12px;
+  line-height: 1.7;
+}
+
+.flashcard .example-ja { font-size: 12.5px; color: var(--pass-dim); margin-top: 4px; }
+
+.flashcard .hint {
+  font-size: 12px;
+  color: var(--pass-dim);
+  margin-top: 18px;
+}
+
+.rate-buttons { display: flex; gap: 10px; width: 100%; max-width: 460px; }
+
 .rate-buttons button {
   flex: 1;
-  padding: 10px 14px;
+  padding: 12px 10px;
   border-radius: 8px;
   border: none;
   cursor: pointer;
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: 700;
+  font-size: 13.5px;
+  transition: transform .1s;
 }
-.rate-again { background: var(--bad); color: #2b0b0b; }
-.rate-good { background: var(--warn); color: #2b1e00; }
-.rate-easy { background: var(--good); color: #052e12; }
 
-.progress-text { font-size: 13px; color: var(--text-dim); }
+.rate-buttons button:hover { transform: translateY(-1px); }
 
-/* --- Quiz --- */
-.quiz-question { font-size: 16px; margin-bottom: 16px; line-height: 1.6; }
+.rate-again { background: var(--bad-bg); color: var(--bad); border: 1.5px solid var(--bad) !important; }
+.rate-good { background: none; color: var(--ink); border: 1.5px solid var(--line) !important; }
+.rate-easy { background: var(--good-bg); color: var(--good); border: 1.5px solid var(--good) !important; }
+
+/* ---------- クイズ ---------- */
+.quiz-question {
+  font-size: 16px;
+  margin-bottom: 16px;
+  line-height: 1.7;
+  max-width: 44em;
+}
+
 .quiz-passage {
   white-space: pre-line;
-  background: #0b1424;
+  background: var(--pass-paper);
+  color: var(--pass-ink);
   border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 16px;
+  border: 1px solid var(--pass-line);
+  padding: 18px 20px;
+  margin-bottom: 18px;
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.8;
+  max-width: 46em;
 }
-.choice-list { display: flex; flex-direction: column; gap: 8px; }
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  counter-reset: choice;
+}
+
 .choice-btn {
   text-align: left;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border);
-  background: #0b1424;
-  color: var(--text);
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 14.5px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  transition: border-color .15s;
 }
-.choice-btn:hover { border-color: var(--accent); }
-.choice-btn.correct { border-color: var(--good); background: #052e1240; }
-.choice-btn.incorrect { border-color: var(--bad); background: #2b0b0b40; }
+
+.choice-btn::before {
+  counter-increment: choice;
+  content: "(" counter(choice, upper-alpha) ")";
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  flex-shrink: 0;
+}
+
+.choice-btn:hover { border-color: var(--amber); }
+
+.choice-btn.correct {
+  border-color: var(--good);
+  background: var(--good-bg);
+}
+.choice-btn.correct::before { content: "✓"; color: var(--good); }
+
+.choice-btn.incorrect {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+.choice-btn.incorrect::before { content: "✕"; color: var(--bad); }
+
 .choice-btn:disabled { cursor: default; }
+.choice-btn:disabled:hover { border-color: var(--line); }
+.choice-btn.correct:disabled:hover { border-color: var(--good); }
+.choice-btn.incorrect:disabled:hover { border-color: var(--bad); }
 
 .explanation-box {
-  margin-top: 14px;
-  padding: 12px 14px;
-  background: #0b1424;
-  border-left: 3px solid var(--accent);
+  margin-top: 16px;
+  padding: 13px 16px;
+  background: var(--bg);
+  border-left: 3px solid var(--amber);
   border-radius: 6px;
-  font-size: 13px;
-  color: var(--text-dim);
+  font-size: 13.5px;
+  color: var(--ink);
+  line-height: 1.8;
   display: none;
+  max-width: 44em;
 }
+
 .explanation-box.show { display: block; }
 
 .quiz-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .result-summary {
   text-align: center;
-  padding: 20px;
+  padding: 24px;
 }
-.result-summary .score { font-size: 40px; font-weight: 700; color: var(--accent); }
 
+.result-summary .score {
+  font-family: var(--font-mono);
+  font-size: 44px;
+  font-weight: 600;
+  color: var(--amber-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- リスト ---------- */
 .passage-list, .listen-list { display: flex; flex-direction: column; gap: 10px; }
+
 .list-item {
-  padding: 14px;
-  border: 1px solid var(--border);
+  padding: 15px 16px;
+  border: 1.5px solid var(--line);
   border-radius: 8px;
   cursor: pointer;
-  background: #0b1424;
+  background: var(--card);
+  transition: border-color .15s;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.list-item:hover { border-color: var(--accent); }
-.list-item .title { font-weight: 600; }
-.list-item .meta { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
 
-.speak-controls { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; }
-.speak-controls .status { font-size: 12px; color: var(--text-dim); }
+.list-item::before {
+  content: "▸";
+  color: var(--amber);
+  font-size: 15px;
+}
 
-.empty-msg { text-align: center; color: var(--text-dim); padding: 30px 0; }
+.list-item:hover { border-color: var(--amber); }
 
-.tag {
-  display: inline-block;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #0b1424;
-  color: var(--text-dim);
-  border: 1px solid var(--border);
-  margin-left: 6px;
+.list-item .title { font-weight: 700; font-size: 14.5px; }
+.list-item .meta { font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
+
+.speak-controls {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.speak-controls .status { font-size: 12px; color: var(--ink-dim); }
+
+.empty-msg { text-align: center; color: var(--ink-dim); padding: 34px 0; }
+
+/* ---------- レスポンシブ ---------- */
+@media (max-width: 640px) {
+  main { padding: 16px 12px 50px; }
+  header { padding: 12px 14px 0; }
+  .card { padding: 16px; }
+  .board { padding: 14px 14px 10px; }
+  .board-value { font-size: 19px; }
+  .flashcard .word { font-size: 26px; }
+  .streak-grid { grid-template-columns: repeat(10, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
 }

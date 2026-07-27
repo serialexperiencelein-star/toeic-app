@@ -135,6 +135,23 @@ function addHistory(type, correct, total) {
   saveJSON(STORAGE_KEYS.history, history);
 }
 
+// ---- 表示テーマ (ライト/ダーク) ----
+const THEME_KEY = "toeic_theme";
+
+function effectiveTheme() {
+  const stored = localStorage.getItem(THEME_KEY);
+  if (stored === "light" || stored === "dark") return stored;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.textContent = theme === "dark" ? "☀ ライト表示" : "🌙 ダーク表示";
+}
+
+applyTheme(effectiveTheme());
+
 // ---- ルーティング / ナビ ----
 const views = ["dashboard", "vocab", "grammar", "reading", "listening"];
 function showView(name) {
@@ -152,6 +169,12 @@ function showView(name) {
 document.addEventListener("DOMContentLoaded", () => {
   views.forEach(v => {
     document.getElementById("nav-" + v).addEventListener("click", () => showView(v));
+  });
+
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    const next = effectiveTheme() === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
   });
   document.getElementById("settings-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -198,7 +221,7 @@ function renderDashboard() {
   } else {
     ddayEl.textContent = "未設定";
   }
-  document.getElementById("target-score-value").textContent = settings.targetScore;
+  document.getElementById("target-score-value").textContent = settings.targetScore + " PT";
 
   // vocab mastered
   const total = VOCAB.length;
