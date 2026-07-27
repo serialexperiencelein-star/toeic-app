@@ -24,6 +24,7 @@
     <button id="nav-reading">リーディング</button>
     <button id="nav-listening">リスニング</button>
     <button id="nav-mock">模試</button>
+    <button id="nav-review">復習</button>
   </nav>
 </header>
 
@@ -125,6 +126,12 @@
     <div class="card">
       <h2>単語フラッシュカード</h2>
       <div class="form-row" style="margin-bottom:16px">
+        <label>学習方法
+          <select id="vocab-mode">
+            <option value="card">カード (英語→意味)</option>
+            <option value="quiz">4択テスト (意味→英語)</option>
+          </select>
+        </label>
         <label>レベル
           <select id="vocab-level">
             <option value="all">すべて</option>
@@ -160,6 +167,9 @@
 
   <!-- 模試 -->
   <div id="view-mock" class="view"></div>
+
+  <!-- 復習 -->
+  <div id="view-review" class="view"></div>
 
 </main>
 

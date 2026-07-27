@@ -7,7 +7,8 @@ const STORAGE_KEYS = {
   grammarStats: "toeic_grammar_stats",
   history: "toeic_history",
   syncUrl: "toeic_sync_url",
-  lastModified: "toeic_last_modified"
+  lastModified: "toeic_last_modified",
+  wrongQs: "toeic_wrong_questions"
 };
 
 function loadJSON(key, fallback) {
@@ -27,6 +28,44 @@ let settings = loadJSON(STORAGE_KEYS.settings, { targetScore: 730, examDate: "" 
 let vocabProgress = loadJSON(STORAGE_KEYS.vocab, {}); // { id: {box, next} }
 let grammarStats = loadJSON(STORAGE_KEYS.grammarStats, {}); // { category: {correct,total} }
 let history = loadJSON(STORAGE_KEYS.history, []); // [{date, type, correct, total}]
+// 間違えた問題の記録: { "grammar:12": {section, qid, misses, lastMiss}, ... }
+let wrongQs = loadJSON(STORAGE_KEYS.wrongQs, {});
+
+// 出題結果を記録する。正解したら復習リストから外す
+function recordAnswer(section, qid, isCorrect) {
+  const key = section + ":" + qid;
+  if (isCorrect) {
+    if (wrongQs[key]) {
+      delete wrongQs[key];
+      saveJSON(STORAGE_KEYS.wrongQs, wrongQs);
+    }
+    return;
+  }
+  const rec = wrongQs[key] || { section, qid, misses: 0 };
+  rec.misses++;
+  rec.lastMiss = Date.now();
+  wrongQs[key] = rec;
+  saveJSON(STORAGE_KEYS.wrongQs, wrongQs);
+}
+
+// 復習対象の問題を実データとして取り出す
+function getWrongQuestions(section) {
+  const out = [];
+  Object.values(wrongQs).forEach(rec => {
+    if (section && rec.section !== section) return;
+    if (rec.section === "grammar") {
+      const q = GRAMMAR_QUESTIONS.find(x => x.id === rec.qid);
+      if (q) out.push({ ...q, _section: "grammar", _misses: rec.misses });
+    } else if (rec.section === "reading" || rec.section === "listening") {
+      const src = rec.section === "reading" ? READING_PASSAGES : LISTENING_SCRIPTS;
+      const [pid, qi] = String(rec.qid).split("-").map(Number);
+      const parent = src.find(p => p.id === pid);
+      const q = parent && parent.questions[qi];
+      if (q) out.push({ ...q, sentence: q.q, _section: rec.section, _parent: parent, _misses: rec.misses });
+    }
+  });
+  return out.sort((a, b) => b._misses - a._misses);
+}
 
 // ---- クラウド同期 (Google Apps Script) ----
 const sync = {
@@ -61,7 +100,8 @@ const sync = {
       settings,
       vocab: vocabProgress,
       grammarStats,
-      history
+      history,
+      wrongQs
     };
   },
 
@@ -72,10 +112,12 @@ const sync = {
       vocabProgress = remote.vocab || {};
       grammarStats = remote.grammarStats || {};
       history = remote.history || [];
+      wrongQs = remote.wrongQs || {};
       localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
       localStorage.setItem(STORAGE_KEYS.vocab, JSON.stringify(vocabProgress));
       localStorage.setItem(STORAGE_KEYS.grammarStats, JSON.stringify(grammarStats));
       localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(history));
+      localStorage.setItem(STORAGE_KEYS.wrongQs, JSON.stringify(wrongQs));
       this.lastModified = remote.ts || Date.now();
       localStorage.setItem(STORAGE_KEYS.lastModified, String(this.lastModified));
     } finally {
@@ -163,7 +205,7 @@ function applyTheme(theme) {
 applyTheme(effectiveTheme());
 
 // ---- ルーティング / ナビ ----
-const views = ["dashboard", "vocab", "grammar", "reading", "listening", "mock"];
+const views = ["dashboard", "vocab", "grammar", "reading", "listening", "mock", "review"];
 function showView(name) {
   mockState.stopTimer(); // 画面を離れたら模試タイマーを止める
   views.forEach(v => {
@@ -176,6 +218,7 @@ function showView(name) {
   if (name === "reading") readingState.showList();
   if (name === "listening") listeningState.showList();
   if (name === "mock") mockState.showMenu();
+  if (name === "review") reviewState.showMenu();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -196,6 +239,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   document.getElementById("vocab-new-limit").addEventListener("change", (e) => {
     localStorage.setItem("toeic_vocab_new_limit", e.target.value);
+    vocabState.init();
+  });
+  document.getElementById("vocab-mode").addEventListener("change", (e) => {
+    localStorage.setItem("toeic_vocab_mode", e.target.value);
     vocabState.init();
   });
   document.getElementById("vocab-reload").addEventListener("click", () => vocabState.init());
@@ -355,6 +402,12 @@ function renderTodayMissions() {
     { label: "文法・語彙を10問", type: "grammar", nav: "grammar" }
   ];
 
+  // 復習リストが溜まっていたら最優先ミッションにする
+  const wrongCount = Object.keys(wrongQs).length;
+  if (wrongCount >= 5) {
+    missions.push({ label: `間違えた問題を復習 (${wrongCount}問たまってる)`, type: "review", nav: "review" });
+  }
+
   // 曜日メニュー: 月水金=読解 / 火木土=リスニング(アプリ+公式)
   if (dow === 1 || dow === 3 || dow === 5) {
     missions.push({ label: "リーディングを1パッセージ", type: "reading", nav: "reading" });
@@ -471,10 +524,13 @@ const vocabState = {
 
   init() {
     const now = Date.now();
+    const modeSel = document.getElementById("vocab-mode");
     const levelSel = document.getElementById("vocab-level");
     const limitSel = document.getElementById("vocab-new-limit");
+    if (modeSel) modeSel.value = localStorage.getItem("toeic_vocab_mode") || "card";
     if (levelSel) levelSel.value = localStorage.getItem("toeic_vocab_level") || "all";
     if (limitSel) limitSel.value = localStorage.getItem("toeic_vocab_new_limit") || "20";
+    this.mode = modeSel ? modeSel.value : "card";
     const level = levelSel ? levelSel.value : "all";
     const newLimit = limitSel ? parseInt(limitSel.value, 10) : 20;
 
@@ -518,7 +574,70 @@ const vocabState = {
       return;
     }
     this.current = this.queue.shift();
-    this.render();
+    this.answered = false;
+    if (this.mode === "quiz") this.renderQuiz();
+    else this.render();
+  },
+
+  // 意味 → 英単語の4択を作る (誤答は同レベル優先で選ぶ)
+  buildChoices(w) {
+    const sameLevel = VOCAB.filter(x => x.id !== w.id && x.level === w.level);
+    const others = VOCAB.filter(x => x.id !== w.id && x.level !== w.level);
+    const pool = sameLevel.length >= 3 ? sameLevel : sameLevel.concat(others);
+    const picked = [];
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    for (const cand of shuffled) {
+      if (picked.length >= 3) break;
+      if (picked.some(x => x.word === cand.word)) continue;
+      picked.push(cand);
+    }
+    return [w, ...picked].sort(() => Math.random() - 0.5);
+  },
+
+  renderQuiz() {
+    const el = document.getElementById("vocab-content");
+    const w = this.current;
+    const remaining = this.queue.length + 1;
+    const choices = this.buildChoices(w);
+    this.quizChoices = choices;
+    let html = `
+      <div class="flashcard-wrap">
+        <div class="progress-text">残り ${remaining} 枚${this.inRetry ? " ・ 🔁 覚えきれなかった単語の復習中" : ""}</div>
+        <div class="vocab-quiz-prompt">
+          <div class="vocab-quiz-meaning">${w.meaning}</div>
+          <div class="pos">${w.pos}</div>
+        </div>
+        <div class="choice-list vocab-quiz-choices">`;
+    choices.forEach((c, i) => {
+      html += `<button class="choice-btn" data-idx="${i}">${c.word}</button>`;
+    });
+    html += `</div>
+        <div class="explanation-box" id="vocab-quiz-explanation"></div>
+      </div>`;
+    el.innerHTML = html;
+    el.querySelectorAll(".choice-btn").forEach(btn => {
+      btn.addEventListener("click", () => this.selectQuiz(parseInt(btn.dataset.idx, 10)));
+    });
+  },
+
+  selectQuiz(i) {
+    if (this.answered) return;
+    this.answered = true;
+    const w = this.current;
+    const picked = this.quizChoices[i];
+    const isCorrect = picked.id === w.id;
+    const el = document.getElementById("vocab-content");
+    el.querySelectorAll(".choice-btn").forEach((btn, bi) => {
+      btn.disabled = true;
+      if (this.quizChoices[bi].id === w.id) btn.classList.add("correct");
+      else if (bi === i) btn.classList.add("incorrect");
+    });
+    const exp = document.getElementById("vocab-quiz-explanation");
+    exp.innerHTML = `<strong>${w.word}</strong> (${w.pos}) ${w.meaning}<br>${w.example}<br><span class="example-ja">${w.exampleJa}</span>`;
+    exp.classList.add("show");
+    speakEnglish(w.word);
+    // 正解なら「普通」、不正解なら「もう一度」と同じ扱いで記録する
+    setTimeout(() => this.rate(isCorrect ? "good" : "again"), isCorrect ? 900 : 2600);
   },
 
   rate(rating) {
@@ -720,6 +839,7 @@ const grammarState = {
         if (isCorrect) s.correct++;
         grammarStats[q.category] = s;
         saveJSON(STORAGE_KEYS.grammarStats, grammarStats);
+        recordAnswer("grammar", q.id, isCorrect);
       },
       onFinish: (correct, total) => {
         addHistory("grammar", correct, total);
@@ -751,11 +871,12 @@ const readingState = {
 
   start(id) {
     const passage = READING_PASSAGES.find(p => p.id === id);
-    const questions = passage.questions.map(q => ({ ...q, choices: q.choices }));
+    const questions = passage.questions.map((q, i) => ({ ...q, _qid: id + "-" + i }));
     document.getElementById("reading-quiz-card").style.display = "block";
     this.runner = createQuizRunner("reading-quiz-area", {
       questions,
       renderExtra: () => `<div class="quiz-passage">${passage.text}</div>`,
+      onAnswer: (q, isCorrect) => recordAnswer("reading", q._qid, isCorrect),
       onFinish: (correct, total) => addHistory("reading", correct, total)
     });
     this.runner.start();
@@ -803,9 +924,10 @@ const listeningState = {
       s.style.display = s.style.display === "none" ? "block" : "none";
     });
 
-    const questions = script.questions.map(q => ({ ...q, choices: q.choices }));
+    const questions = script.questions.map((q, i) => ({ ...q, _qid: id + "-" + i }));
     this.runner = createQuizRunner("lq-quiz-inner", {
       questions,
+      onAnswer: (q, isCorrect) => recordAnswer("listening", q._qid, isCorrect),
       onFinish: (correct, total) => addHistory("listening", correct, total)
     });
     this.runner.start();
@@ -844,6 +966,99 @@ const listeningState = {
       window.speechSynthesis.speak(utter);
     };
     speakNext();
+  }
+};
+
+// ===================== 復習モード (間違えた問題だけ) =====================
+const SECTION_LABELS = { grammar: "文法・語彙", reading: "リーディング", listening: "リスニング" };
+
+const reviewState = {
+  runner: null,
+
+  showMenu() {
+    const el = document.getElementById("view-review");
+    const counts = {
+      grammar: getWrongQuestions("grammar").length,
+      reading: getWrongQuestions("reading").length,
+      listening: getWrongQuestions("listening").length
+    };
+    const total = counts.grammar + counts.reading + counts.listening;
+
+    let html = `
+      <div class="card">
+        <h2>間違えた問題の復習</h2>`;
+    if (total === 0) {
+      html += `<p class="empty-msg">復習リストは空だよ。問題を間違えると自動でここに溜まって、正解できたらリストから消えるんだ。</p>`;
+    } else {
+      html += `
+        <p class="progress-text">まだ正解できていない問題が <strong>${total}問</strong>。正解するとリストから自動で消えるよ。</p>
+        <ul class="mission-list" style="margin-top:14px">
+          <li class="mission-item"><span class="mission-check">${counts.grammar}</span><span>文法・語彙</span></li>
+          <li class="mission-item"><span class="mission-check">${counts.reading}</span><span>リーディング</span></li>
+          <li class="mission-item"><span class="mission-check">${counts.listening}</span><span>リスニング</span></li>
+        </ul>
+        <div class="form-row" style="margin-top:16px">
+          <button class="btn" id="rv-all">全部まとめて復習 (${total}問)</button>`;
+      Object.keys(counts).forEach(sec => {
+        if (counts[sec] > 0) {
+          html += `<button class="btn secondary" id="rv-${sec}">${SECTION_LABELS[sec]}だけ (${counts[sec]})</button>`;
+        }
+      });
+      html += `</div>`;
+    }
+    html += `</div>
+      <div class="card" id="review-quiz-card" style="display:none">
+        <div id="review-quiz-area"></div>
+      </div>`;
+    el.innerHTML = html;
+
+    if (total > 0) {
+      document.getElementById("rv-all").addEventListener("click", () => this.start(null));
+      Object.keys(counts).forEach(sec => {
+        const btn = document.getElementById("rv-" + sec);
+        if (btn) btn.addEventListener("click", () => this.start(sec));
+      });
+    }
+  },
+
+  start(section) {
+    const questions = getWrongQuestions(section).sort(() => Math.random() - 0.5);
+    if (questions.length === 0) { this.showMenu(); return; }
+    document.getElementById("review-quiz-card").style.display = "block";
+    this.runner = createQuizRunner("review-quiz-area", {
+      questions,
+      renderExtra: (q) => {
+        let extra = `<div class="review-tag-row"><span class="tag">${SECTION_LABELS[q._section]}</span><span class="tag">${q._misses}回ミス</span></div>`;
+        if (q._parent) {
+          const body = q._section === "listening" ? q._parent.script : q._parent.text;
+          extra += `<div class="quiz-passage">${body}</div>`;
+        }
+        return extra;
+      },
+      onAnswer: (q, isCorrect) => {
+        const qid = q._section === "grammar" ? q.id : q._qid;
+        recordAnswer(q._section, qid, isCorrect);
+        if (q._section === "grammar" && q.category) {
+          const s = grammarStats[q.category] || { correct: 0, total: 0 };
+          s.total++;
+          if (isCorrect) s.correct++;
+          grammarStats[q.category] = s;
+          saveJSON(STORAGE_KEYS.grammarStats, grammarStats);
+        }
+      },
+      onFinish: (correct, total) => {
+        addHistory("review", correct, total);
+        const area = document.getElementById("review-quiz-area");
+        const left = getWrongQuestions(null).length;
+        area.innerHTML += `
+          <p class="progress-text" style="text-align:center; margin-top:12px">
+            ${left === 0 ? "復習リストを全部クリアしたよ!おつかれさま。" : `残りの復習リストは ${left}問。`}
+          </p>
+          <div class="quiz-footer"><span></span><button class="btn" id="rv-back">復習メニューに戻る</button></div>`;
+        document.getElementById("rv-back").addEventListener("click", () => this.showMenu());
+      }
+    });
+    this.runner.start();
   }
 };
 
@@ -948,6 +1163,7 @@ const mockState = {
     if (isCorrect) s.correct++;
     grammarStats[q.category] = s;
     saveJSON(STORAGE_KEYS.grammarStats, grammarStats);
+    recordAnswer("grammar", q.id, isCorrect);
     this.idx++;
     this.renderQ();
   },

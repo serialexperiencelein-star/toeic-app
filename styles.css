@@ -689,6 +689,32 @@ button.btn:disabled { opacity: .4; cursor: not-allowed; }
 }
 
 /* ---------- レスポンシブ ---------- */
+/* ---------- 単語4択テスト ---------- */
+.vocab-quiz-prompt {
+  width: 100%;
+  max-width: 460px;
+  text-align: center;
+  padding: 26px 20px;
+  background: var(--pass-paper);
+  border: 1px solid var(--pass-line);
+  border-radius: var(--radius);
+}
+
+.vocab-quiz-meaning {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--pass-ink);
+  line-height: 1.5;
+}
+
+.vocab-quiz-prompt .pos { color: var(--pass-dim); margin-top: 6px; }
+
+.vocab-quiz-choices { width: 100%; max-width: 460px; }
+
+/* ---------- 復習モード ---------- */
+.review-tag-row { display: flex; gap: 6px; margin-bottom: 10px; }
+.review-tag-row .tag { margin-left: 0; }
+
 /* ---------- 単語の発音ボタン ---------- */
 .speak-btn {
   background: none;
