@@ -169,8 +169,16 @@ const sync = {
   }
 };
 
+// 日付を YYYY-MM-DD にする (toISOStringはUTC変換で日付がずれるため使わない)
+function localISO(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return localISO(new Date());
 }
 function addHistory(type, correct, total) {
   history.push({ date: todayISO(), type, correct, total, ts: Date.now() });
@@ -354,15 +362,16 @@ function renderDashboard() {
   for (let i = 29; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    const iso = d.toISOString().slice(0, 10);
+    const iso = localISO(d);
     const cell = document.createElement("div");
     cell.className = "streak-cell" + (activeDates.has(iso) ? " active" : "");
     cell.title = iso;
     streakEl.appendChild(cell);
   }
 
-  // 今日のミッション
+  // 今日のミッション と 今週の達成率
   renderTodayMissions();
+  renderWeeklyProgress();
 
   // 外部トレーニングの記録状況
   const extEl = document.getElementById("ext-status");
@@ -383,47 +392,83 @@ function renderDashboard() {
   document.getElementById("plan-text").textContent = generatePlan();
 }
 
+// ---- 週の学習目標 ----
+// 「毎日やる」ものと「週に何回」で追うものに分ける。
+// 週の区切りは月曜はじまり (日曜が最終日)。
+const WEEKLY_GOALS = [
+  { type: "reading", label: "リーディング", perWeek: 3, nav: "reading", unit: "回" },
+  { type: "listening", label: "アプリのリスニング", perWeek: 3, nav: "listening", unit: "回" },
+  { type: "official-listening", label: "公式リスニング", perWeek: 3, nav: null, unit: "回" },
+  { type: "mock", label: "模試モード", perWeek: 1, nav: "mock", unit: "回" }
+];
+
+// 今週(月曜はじまり)の開始日を返す
+function weekStartISO(baseISO) {
+  const d = new Date((baseISO || todayISO()) + "T00:00:00");
+  const dow = d.getDay(); // 0=日
+  const back = dow === 0 ? 6 : dow - 1; // 月曜まで戻す日数
+  d.setDate(d.getDate() - back);
+  return localISO(d);
+}
+
+// 今週そのタイプを何回やったか
+function countThisWeek(type) {
+  const start = weekStartISO();
+  return history.filter(h => h.type === type && h.date >= start).length;
+}
+
+// 週の残り日数 (今日を含む)
+function daysLeftInWeek() {
+  const dow = new Date(todayISO() + "T00:00:00").getDay();
+  return dow === 0 ? 1 : 8 - dow;
+}
+
 // ---- 今日のミッション ----
-// 曜日ベースの固定メニュー + 学習記録による自動チェック
+// 毎日の基本メニュー + 週の目標のうちまだ足りていないもの
 function renderTodayMissions() {
   const listEl = document.getElementById("mission-list");
   const noteEl = document.getElementById("mission-note");
   if (!listEl) return;
 
   const today = todayISO();
-  const dow = new Date(today + "T00:00:00").getDay(); // 0=日 ... 6=土
   const doneToday = (type) => history.some(h => h.date === today && h.type === type);
   const examSoon = settings.examDate &&
     Math.ceil((new Date(settings.examDate) - new Date(today)) / 86400000) <= 14;
 
   // 毎日の基本メニュー
   const missions = [
-    { label: "単語カードを1セッション (20枚目安)", type: "vocab", nav: "vocab" },
-    { label: "文法・語彙を10問", type: "grammar", nav: "grammar" }
+    { label: "単語カードを1セッション (20枚目安)", type: "vocab", nav: "vocab", daily: true },
+    { label: "文法・語彙を10問", type: "grammar", nav: "grammar", daily: true }
   ];
 
   // 復習リストが溜まっていたら最優先ミッションにする
   const wrongCount = Object.keys(wrongQs).length;
   if (wrongCount >= 5) {
-    missions.push({ label: `間違えた問題を復習 (${wrongCount}問たまってる)`, type: "review", nav: "review" });
+    missions.push({ label: `間違えた問題を復習 (${wrongCount}問たまってる)`, type: "review", nav: "review", daily: true });
   }
 
-  // 曜日メニュー: 月水金=読解 / 火木土=リスニング(アプリ+公式)
-  if (dow === 1 || dow === 3 || dow === 5) {
-    missions.push({ label: "リーディングを1パッセージ", type: "reading", nav: "reading" });
-  }
-  if (dow === 2 || dow === 4 || dow === 6) {
-    missions.push({ label: "アプリのリスニングを1本", type: "listening", nav: "listening" });
-    missions.push({ label: "公式問題集のリスニングを1パート", type: "official-listening", nav: null });
-  }
-  // 土曜=アプリ模試 / 日曜=本番模試(2週間に1回)
-  if (dow === 6) {
-    missions.push({ label: "模試モードで30問タイムアタック", type: "mock", nav: "mock" });
-  }
-  if (dow === 0) {
+  // 週の目標のうち、まだ達成していないものを今日の候補として出す
+  const left = daysLeftInWeek();
+  WEEKLY_GOALS.forEach(g => {
+    const done = countThisWeek(g.type);
+    const remain = g.perWeek - done;
+    if (remain <= 0) return;
+    // 残り日数に対して余裕がないものは「今日やるべき」と強調する
+    const urgent = remain >= left;
+    missions.push({
+      label: `${g.label} (今週 ${done}/${g.perWeek}${urgent ? " ・今日中に!" : ""})`,
+      type: g.type,
+      nav: g.nav,
+      weekly: true,
+      urgent
+    });
+  });
+
+  // 本番模試は2週間に1回のペースで案内する
+  if (settings.targetScore >= 700) {
     const dMock = daysSinceLast("official-mock");
-    if (settings.targetScore >= 700 && (dMock === null || dMock >= 14)) {
-      missions.push({ label: "公式問題集で本番模試 (2時間通し)", type: "official-mock", nav: null });
+    if (dMock === null || dMock >= 14) {
+      missions.push({ label: "公式問題集で本番模試 (2時間通し)", type: "official-mock", nav: null, urgent: true });
     }
   }
 
@@ -433,7 +478,7 @@ function renderTodayMissions() {
     const done = doneToday(m.type);
     if (done) doneCount++;
     const li = document.createElement("li");
-    li.className = "mission-item" + (done ? " done" : "");
+    li.className = "mission-item" + (done ? " done" : "") + (!done && m.urgent ? " urgent" : "");
     li.innerHTML = `<span class="mission-check">${done ? "✓" : "○"}</span><span>${m.label}</span>`;
     if (!done && m.nav) {
       li.classList.add("clickable");
@@ -442,12 +487,45 @@ function renderTodayMissions() {
     listEl.appendChild(li);
   });
 
-  if (doneCount === missions.length) {
-    noteEl.textContent = "今日のミッション全クリア!おつかれさま、明日もこの調子だよ。";
+  const remaining = missions.length - doneCount;
+  if (remaining === 0) {
+    noteEl.textContent = "今日の分は全部おしまい!おつかれさま。";
   } else if (examSoon) {
-    noteEl.textContent = `残り ${missions.length - doneCount} 個。試験直前期だから、新しいことより「間違えた問題の復習」を優先してね。`;
+    noteEl.textContent = `残り ${remaining} 個。試験直前期だから、新しいことより「間違えた問題の復習」を優先してね。`;
   } else {
-    noteEl.textContent = `残り ${missions.length - doneCount} 個。項目をタップするとその画面に飛べるよ。公式問題集の分は下の「アプリ外トレーニング」で記録してね。`;
+    noteEl.textContent = `残り ${remaining} 個。週の目標は日曜までに達成すればOKだから、今日できなくても大丈夫。項目をタップするとその画面に飛べるよ。`;
+  }
+}
+
+// ---- 今週の達成率 ----
+function renderWeeklyProgress() {
+  const el = document.getElementById("weekly-list");
+  const noteEl = document.getElementById("weekly-note");
+  if (!el) return;
+
+  const left = daysLeftInWeek();
+  el.innerHTML = "";
+  let achieved = 0;
+  WEEKLY_GOALS.forEach(g => {
+    const done = countThisWeek(g.type);
+    const pct = Math.min(100, Math.round((done / g.perWeek) * 100));
+    if (done >= g.perWeek) achieved++;
+    const row = document.createElement("div");
+    row.className = "bar-row";
+    row.innerHTML = `
+      <div class="bar-label">${g.label}</div>
+      <div class="bar-track"><div class="bar-fill${done >= g.perWeek ? " complete" : ""}" style="width:${pct}%"></div></div>
+      <div class="bar-pct">${done}/${g.perWeek}</div>
+    `;
+    el.appendChild(row);
+  });
+
+  const start = weekStartISO();
+  const label = start.slice(5).replace("-", "/");
+  if (achieved === WEEKLY_GOALS.length) {
+    noteEl.textContent = `${label}の週: 目標をすべて達成!すごいっ。`;
+  } else {
+    noteEl.textContent = `${label}からの週 ・ 日曜まであと${left}日。1日サボっても週内で取り返せばOKだよ。`;
   }
 }
 
@@ -465,9 +543,10 @@ function generatePlan() {
   let plan = `試験まで残り${days}日。目標スコア${settings.targetScore}点に向けたおすすめプランだよ。\n\n`;
   plan += `・単語: 1日${wordsPerDay}語を目安に復習/新規学習(残り${remainingWords}語)\n`;
   plan += `・文法/語彙(Part5): 1日5〜10問を目安に解く\n`;
-  plan += `・リーディング: 週2〜3回、パッセージを1つずつ\n`;
-  plan += `・リスニング: 週2〜3回、スクリプトを1つずつ音声で聞く\n`;
-  plan += `・模試モード: 週1回、30問セットで実力チェック\n\n`;
+  WEEKLY_GOALS.forEach(g => {
+    plan += `・${g.label}: 週${g.perWeek}${g.unit}\n`;
+  });
+  plan += `\n`;
   if (days <= 14) {
     plan += "試験が近いから、新しい範囲を広げるより「間違えた問題の復習」を最優先にするといいよ。\n";
   } else if (days <= 45) {
@@ -489,10 +568,18 @@ function generatePlan() {
       nudges.push(`⚠ 最後の本番模試から${dMock}日経ってるよ。2週間に1回ペースを守るなら、そろそろ次の1回を。`);
     }
     if (dListen === null) {
-      nudges.push("⚠ 公式問題集のリスニング練習の記録がまだないよ。本番は4カ国の発音で出題されるから、アプリの読み上げ音声だけだと不十分。公式音声を週2〜3回聞こう。");
+      nudges.push("⚠ 公式問題集のリスニング練習の記録がまだないよ。本番は4カ国の発音で出題されるから、アプリの読み上げ音声だけだと不十分。公式音声を週3回聞こう。");
     } else if (dListen >= 4) {
       nudges.push(`⚠ 公式リスニングから${dListen}日空いてるよ。耳は空くとすぐ鈍るから、今日1パートだけでも聞こう。`);
     }
+    // 週の目標に対して残り日数が足りていないものを警告する
+    const left = daysLeftInWeek();
+    WEEKLY_GOALS.forEach(g => {
+      const remain = g.perWeek - countThisWeek(g.type);
+      if (remain > 0 && remain >= left) {
+        nudges.push(`⚠ ${g.label}が今週あと${remain}${g.unit}、残り${left}日。今日から毎日やらないと週の目標に届かないよ。`);
+      }
+    });
   }
   if (nudges.length > 0) {
     plan += "\n【アプリ外でやるべきこと】\n" + nudges.join("\n");

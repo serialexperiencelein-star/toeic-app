@@ -336,6 +336,8 @@ main {
   transition: width .4s;
 }
 
+.bar-fill.complete { background: var(--good); }
+
 .bar-pct {
   width: 44px;
   text-align: right;
@@ -806,6 +808,12 @@ a.btn.ai-open { text-decoration: none; display: inline-block; }
   background: var(--good-bg);
   border-color: transparent;
 }
+
+.mission-item.urgent {
+  border-color: var(--amber);
+  background: rgba(222, 152, 0, .07);
+}
+.mission-item.urgent .mission-check { color: var(--amber-ink); }
 
 .mission-check {
   font-family: var(--font-mono);
